@@ -16,6 +16,7 @@ import android.view.ViewOutlineProvider
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.core.view.OneShotPreDrawListener
 import androidx.recyclerview.widget.RecyclerView
 
 object TvStyle {
@@ -223,13 +224,14 @@ object TvStyle {
         val count = list.adapter?.itemCount ?: return
         if (count <= 0) return
         val clamped = position.coerceIn(0, count - 1)
-        list.post {
-            val child = list.findViewHolderForAdapterPosition(clamped)?.itemView
-            if (child != null) child.requestFocus()
-            else {
-                list.scrollToPosition(clamped)
-                list.post { list.findViewHolderForAdapterPosition(clamped)?.itemView?.requestFocus() }
-            }
+        val child = list.findViewHolderForAdapterPosition(clamped)?.itemView
+        if (child != null) {
+            child.requestFocus()
+            return
+        }
+        list.scrollToPosition(clamped)
+        OneShotPreDrawListener.add(list) {
+            list.findViewHolderForAdapterPosition(clamped)?.itemView?.requestFocus()
         }
     }
 }

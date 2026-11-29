@@ -15,18 +15,23 @@ import javax.net.ssl.HttpsURLConnection
  * A failed fetch/compile returns null so WebView uses its normal loader and the
  * existing parser-error UI remains available. Modern engines never call this.
  */
-internal class OfficialScriptCompatibility(context: Context, private val major: Int) {
+internal class OfficialScriptCompatibility(
+    context: Context,
+    private val major: Int,
+    private val openConnection: (URL) -> HttpsURLConnection = { it.openConnection() as HttpsURLConnection },
+    private val onFailure: () -> Unit = { Diagnostics.record("web.script-compat", "phase" to "failed") }
+) {
     private val compiler = LocalScriptCompiler(context)
     private val directory = File(context.cacheDir, "official-script-compat")
     private val lock = Any()
     @Volatile private var closed = false
 
     fun intercept(request: WebResourceRequest): WebResourceResponse? {
-        if (closed || request.method != "GET" || request.isForMainFrame ||
+        if (cancelled() || request.method != "GET" || request.isForMainFrame ||
             !OfficialScriptPolicy.allowed(request.url.toString())) return null
         return runCatching {
             // No redirects or account/cookie headers. These are public files.
-            val connection = URL(request.url.toString()).openConnection() as HttpsURLConnection
+            val connection = openConnection(URL(request.url.toString()))
             val original = try {
                 connection.instanceFollowRedirects = false
                 connection.connectTimeout = 15_000
@@ -40,11 +45,11 @@ internal class OfficialScriptCompatibility(context: Context, private val major: 
                 check(connection.contentEncoding.isNullOrEmpty() || connection.contentEncoding == "identity")
                 connection.inputStream.use { input ->
                     input.readBytesLimited(OfficialScriptPolicy.MAX_SOURCE_BYTES, {
-                        check(!closed && !Thread.currentThread().isInterrupted)
+                        check(!cancelled())
                     }).also { check(it.isNotEmpty()) }
                 }
             } finally { connection.disconnect() }
-            if (closed) return null
+            if (cancelled()) return null
             val start = android.os.SystemClock.elapsedRealtime()
             val key = OfficialScriptPolicy.cacheKey(original, major)
             var cached = false
@@ -80,10 +85,12 @@ internal class OfficialScriptCompatibility(context: Context, private val major: 
                 mapOf("Access-Control-Allow-Origin" to "*", "Cache-Control" to "no-store"),
                 ByteArrayInputStream(translated))
         }.getOrElse {
-            Diagnostics.record("web.script-compat", "phase" to "failed")
+            if (!cancelled()) onFailure()
             null
         }
     }
+
+    private fun cancelled() = closed || Thread.currentThread().isInterrupted
 
     fun close() {
         closed = true

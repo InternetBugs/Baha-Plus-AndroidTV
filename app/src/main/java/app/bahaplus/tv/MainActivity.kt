@@ -325,7 +325,7 @@ class MainActivity : Activity() {
         updateAccount()
         if (detailsOpen) {
             renderDetail()
-            if (restoreContentFocus) content.post { focusContent() }
+            if (restoreContentFocus) focusContent()
             return
         }
         when (tab) {
