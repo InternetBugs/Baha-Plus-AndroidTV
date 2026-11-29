@@ -194,12 +194,7 @@ internal class DetailAdapter(
         val playButton = TvStyle.primaryButton(context, "") {
             primaryPlayEpisode()?.let { onPlay(it.id) }
         }.apply {
-            nextFocusLeftId = leftTarget
-            setOnKeyListener { _, code, event ->
-                if (code == KeyEvent.KEYCODE_DPAD_LEFT && event.action == KeyEvent.ACTION_DOWN) {
-                    onLeft(); true
-                } else false
-            }
+            TvStyle.bindLeftEdge(this, leftTarget, onLeft)
             setOnFocusChangeListener { _, focused -> if (focused) onFocusAction(0) }
         }
         val favoriteButton = TvStyle.button(context, "") { onToggleFavorite() }.apply {
@@ -301,7 +296,7 @@ internal class DetailAdapter(
 
     private fun bindFavoriteButton(holder: HeaderHolder) {
         holder.favoriteButton.isSelected = favorited
-        holder.favoriteButton.text = if (favorited) tr("✓ 已追番", "✓ 已追番") else tr("+ 加入追番", "+ 加入追番")
+        holder.favoriteButton.text = if (favorited) "✓ 已追番" else "+ 加入追番"
         holder.favoriteButton.setTextColor(TvStyle.buttonTextColors(if (favorited) TvStyle.focus else TvStyle.text))
     }
 
@@ -323,14 +318,7 @@ internal class DetailAdapter(
             val tab = TvStyle.compactButton(context, "$start–$end") { selectRange(idx) }.apply {
                 isSelected = active
                 setTextColor(TvStyle.buttonTextColors(if (active) TvStyle.focus else TvStyle.text))
-                if (idx == 0) {
-                    nextFocusLeftId = leftTarget
-                    setOnKeyListener { _, code, event ->
-                        if (code == KeyEvent.KEYCODE_DPAD_LEFT && event.action == KeyEvent.ACTION_DOWN) {
-                            onLeft(); true
-                        } else false
-                    }
-                }
+                if (idx == 0) TvStyle.bindLeftEdge(this, leftTarget, onLeft)
             }
             holder.rangeRow.addView(tab, LinearLayout.LayoutParams(-2, dp(38)).apply {
                 if (idx > 0) leftMargin = dp(6)

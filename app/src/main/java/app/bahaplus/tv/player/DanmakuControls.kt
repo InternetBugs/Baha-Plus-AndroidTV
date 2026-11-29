@@ -94,11 +94,11 @@ internal class DanmakuControls(
         toggle.text = label("弹幕", "彈幕", AppStrings.onOff(preferences.traditional, settings.enabled))
         expand.text = if (expanded) tr("收起设置", "收起設定") else tr("弹幕设置", "彈幕設定")
         size.text = label("字号", "字級", when (settings.scale) {
-            .75f -> tr("小", "小"); 1.25f -> tr("大", "大"); else -> tr("标准", "標準")
+            .75f -> "小"; 1.25f -> "大"; else -> tr("标准", "標準")
         })
         opacity.text = label("不透明度", "不透明度", "${settings.opacity}%")
         area.text = label("显示范围", "顯示範圍", when (settings.area) {
-            50 -> tr("上半屏", "上半屏"); 75 -> tr("上方 ¾", "上方 ¾"); else -> tr("全屏", "全螢幕")
+            50 -> "上半屏"; 75 -> "上方 ¾"; else -> tr("全屏", "全螢幕")
         })
         rolling.text = label("滚动", "捲動", AppStrings.onOff(preferences.traditional, settings.rolling))
         top.text = label("顶部", "頂部", AppStrings.onOff(preferences.traditional, settings.top))
@@ -132,7 +132,7 @@ internal class DanmakuControls(
     }
 
     private fun label(simplified: String, traditional: String, value: String) =
-        context.getString(R.string.danmaku_setting_value, tr(simplified, traditional), value)
+        context.getString(R.string.setting_value, tr(simplified, traditional), value)
 
     private fun <T> next(values: List<T>, value: T) = values[(values.indexOf(value) + 1) % values.size]
     private fun tr(simplified: String, traditional: String) = preferences.text(simplified, traditional)

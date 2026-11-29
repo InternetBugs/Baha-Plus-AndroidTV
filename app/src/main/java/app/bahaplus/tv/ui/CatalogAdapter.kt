@@ -3,8 +3,6 @@ package app.bahaplus.tv.ui
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
-import android.graphics.drawable.ClipDrawable
-import android.graphics.drawable.LayerDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.KeyEvent
@@ -59,8 +57,6 @@ class CatalogAdapter(
         val progress: ProgressBar
     ) : RecyclerView.ViewHolder(root)
 
-    val currentRows: List<CatalogRow> get() = rows
-
     @SuppressLint("NotifyDataSetChanged")
     fun submit(newRows: List<CatalogRow>, lowResources: Boolean = this.lowResources) {
         this.lowResources = lowResources
@@ -100,18 +96,11 @@ class CatalogAdapter(
         val image = ImageView(context).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
         }
-        val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
-            isIndeterminate = false
-            max = 1000
-            progressDrawable = LayerDrawable(arrayOf(
-                TvStyle.shape(context, Color.argb(170, 12, 20, 28), radius = 0),
-                ClipDrawable(TvStyle.shape(context, TvStyle.focus, radius = 0), Gravity.START, ClipDrawable.HORIZONTAL)
-            )).apply {
-                setId(0, android.R.id.background)
-                setId(1, android.R.id.progress)
-            }
-            visibility = View.GONE
-        }
+        val progress = TvStyle.progressBar(
+            context,
+            trackColor = Color.argb(170, 12, 20, 28),
+            radius = 0
+        ).apply { visibility = View.GONE }
         mediaBox.addView(image, FrameLayout.LayoutParams(-1, -1))
         mediaBox.addView(progress, FrameLayout.LayoutParams(-1, dp(3), Gravity.BOTTOM))
         val title = TvStyle.label(context, "", 15f, bold = true).apply {

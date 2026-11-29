@@ -2,11 +2,15 @@ package app.bahaplus.tv.core
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.net.URI
+import java.net.URLDecoder
 
 object OfficialSite {
     const val HOME = "https://ani.gamer.com.tw/"
     const val ORIGIN = "https://ani.gamer.com.tw"
+    const val API = "https://api.gamer.com.tw"
     /** Single browser identity for every gamer.com.tw/bahamut.com.tw request and WebView. */
     const val USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 " +
         "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
@@ -33,14 +37,12 @@ object OfficialSite {
             uri.rawUserInfo == null && (uri.port == -1 || uri.port == 443) &&
             uri.fragment == null && uri.path.endsWith(".m3u8", true) && raw.length <= 4096
     }.getOrDefault(false)
-    fun series(id: String): String {
-        require(validId(id))
-        return "${HOME}animeRef.php?sn=$id"
-    }
-    fun video(id: String): String {
-        require(validId(id))
-        return "${HOME}animeVideo.php?sn=$id"
-    }
+    /** Preserve decodeURIComponent semantics where literal '+' stays '+'. */
+    fun decodeUriComponent(raw: String): String? = runCatching {
+        URLDecoder.decode(raw.replace("+", "%2B"), "UTF-8")
+    }.getOrNull()
+    fun limitKeyword(raw: String, maxCodePoints: Int = 100): String =
+        raw.trim().codePoints().limit(maxCodePoints.toLong()).toArray().let { String(it, 0, it.size) }
 }
 
 data class Anime(
@@ -105,16 +107,7 @@ object UpdateSchedule {
     }
 }
 
-data class Episode(val id: String, val label: String) {
-    companion object {
-        fun parse(json: JSONObject): Episode {
-            val id = json.getString("id")
-            val label = json.getString("label")
-            require(OfficialSite.validId(id) && label.length <= 100)
-            return Episode(id, label)
-        }
-    }
-}
+data class Episode(val id: String, val label: String)
 
 /** Distribution is ordered from one to five stars. Counts always come from the official API. */
 data class RatingSummary(val average: Double, val count: Int, val distribution: List<Int>) {
@@ -136,22 +129,7 @@ data class AnimeDetail(
     val score: Double? = null,
     val ratingFanId: String? = null,
     val rating: RatingSummary? = null
-) {
-    companion object {
-        fun parse(id: String, json: JSONObject): AnimeDetail {
-            require(OfficialSite.validId(id))
-            val title = json.getString("title").trim()
-            val description = json.optString("description")
-            val episodes = json.getJSONArray("episodes").objects().map(Episode::parse).distinctBy { it.id }
-            require(title.isNotEmpty() && title.length < 500 && description.length <= 200000 && episodes.size <= 5000)
-            val metadata = json.optJSONArray("metadata")?.objects().orEmpty().take(100).map {
-                it.optString("label").take(200) to it.optString("value").take(4000)
-            }
-            return AnimeDetail(id, title, description, json.optString("poster").takeIf(OfficialSite::image),
-                episodes, metadata)
-        }
-    }
-}
+)
 
 data class WatchEntry(val anime: Anime, val videoId: String, val label: String, val progress: Double?, val progressLabel: String) {
     companion object {
@@ -166,5 +144,21 @@ data class WatchEntry(val anime: Anime, val videoId: String, val label: String, 
     }
 }
 
-fun JSONArray.objects(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }
 fun JSONArray.strings(): List<String> = (0 until length()).map { getString(it) }
+
+internal inline fun InputStream.readBytesLimited(
+    maxBytes: Int,
+    checkActive: () -> Unit = {},
+    onOverflow: () -> Nothing = { throw IllegalArgumentException("Response too large") }
+): ByteArray {
+    val output = ByteArrayOutputStream()
+    val buffer = ByteArray(8192)
+    while (true) {
+        checkActive()
+        val count = read(buffer)
+        if (count < 0) break
+        if (output.size() + count > maxBytes) onOverflow()
+        output.write(buffer, 0, count)
+    }
+    return output.toByteArray()
+}

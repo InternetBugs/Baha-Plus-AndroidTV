@@ -5,7 +5,6 @@ import app.bahaplus.tv.core.OfficialSite
 import app.bahaplus.tv.core.WatchEntry
 import org.json.JSONObject
 import java.net.URI
-import java.net.URLDecoder
 import kotlin.math.floor
 
 internal data class OfficialIdentity(val id: String, val name: String)
@@ -169,9 +168,7 @@ internal class NativeAccountApi(private val session: OfficialHttpSession) {
                     uri.path != "/viewList.php") return@mapNotNull null
                 val values = uri.rawQuery.orEmpty().split('&').filter { it.substringBefore('=') == "u" }
                 if (values.size != 1) throw NativeApiException("account-format")
-                val owner = runCatching {
-                    URLDecoder.decode(values.single().substringAfter('=', "").replace("+", "%2B"), "UTF-8")
-                }.getOrNull()
+                val owner = OfficialSite.decodeUriComponent(values.single().substringAfter('=', ""))
                 if (owner == null || !validOwner(owner)) throw NativeApiException("account-format")
                 owner
             }

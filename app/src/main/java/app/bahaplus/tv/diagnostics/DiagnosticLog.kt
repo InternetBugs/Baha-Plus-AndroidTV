@@ -92,22 +92,20 @@ class DiagnosticLog(private val directory: File, private val partBytes: Int = 25
 
     private fun safeField(key: String, value: Any): String? = when (key) {
         "screen" -> (value as? String)?.takeIf { it in setOf("home", "schedule", "search", "favorites", "history", "settings") }
-        "purpose" -> (value as? String)?.takeIf { it in setOf("HOME", "LOGIN", "QR_LOGIN", "PLAY") }
-        "phase" -> (value as? String)?.takeIf { it in setOf("content", "age", "advertisement", "error", "loading", "idle",
-            "direct", "enabled", "compiled", "cached", "failed", "page", "device", "metadata", "policy",
+        "phase" -> (value as? String)?.takeIf { it in setOf(
+            "compiled", "cached", "failed", "page", "device", "metadata", "policy",
             "ad-config", "ad-start", "ad-end", "source", "device-lock", "video-start", "playback-state", "progress", "danmaku") }
         "code" -> (value as? String)?.takeIf {
             it in ERROR_CODES || Regex("media-[0-9]{4,6}").matches(it)
         }
-        "state", "count", "quality", "positionSeconds", "durationSeconds", "httpStatus", "webError", "memoryLevel", "elapsedMs" ->
+        "state", "count", "quality", "positionSeconds", "httpStatus", "memoryLevel", "elapsedMs" ->
             (value as? Number)?.toLong()?.toString()
-        "signedIn", "lowResources", "autoNext", "playing", "crashed", "accepted" -> (value as? Boolean)?.toString()
+        "signedIn", "lowResources", "autoNext", "playing" -> (value as? Boolean)?.toString()
         else -> null
     }
 
     companion object {
         private val ERROR_CODES = setOf(
-            "webview-unavailable", "webview-renderer-gone", "operation-error", "navigation-error",
             "native-data-invalid", "native-protocol", "session-stale", "account-stale", "account-format",
             "network", "official-rejected", "response-too-large", "login-required", "redirect-rejected", "verification-required",
             "favorite-unavailable", "favorite-rejected", "parent-verification-required", "short-ad-needs-fallback",
@@ -116,19 +114,15 @@ class DiagnosticLog(private val directory: File, private val partBytes: Int = 25
             "detail-too-large", "detail-rejected", "detail-video-unavailable",
             "danmaku-format", "danmaku-load"
         )
-        private val OFFICIAL_EVENTS = setOf(
-            "qr-login-ready", "qr-login-retrying", "qr-login-expired", "qr-login-error", "qr-login-complete",
-            "login-complete", "login-finished", "verification-required", "operation-error", "navigation-error"
-        )
         private val EVENTS = setOf(
             "capture.started", "capture.stopped", "app.created", "app.resumed", "app.paused", "app.destroyed",
             "app.crash", "app.state", "app.memory", "ui.tab", "ui.search", "ui.detail", "ui.refresh",
-            "account.login", "account.logout", "player.request", "player.active", "player.ended",
+            "account.login", "player.request", "player.active", "player.ended",
             "player.exit", "player.error", "player.state", "player.playing", "player.seek", "player.quality",
-            "web.started", "web.finished", "web.error", "web.http-error", "web.renderer-gone", "web.script-compat",
+            "web.renderer-gone", "web.script-compat",
             "api.error", "player.http", "player.progress", "detail.request", "detail.completed", "detail.failed",
             "player.danmaku", "player.danmaku-failed"
-        ) + OFFICIAL_EVENTS.map { "official.$it" }
+        )
     }
 }
 

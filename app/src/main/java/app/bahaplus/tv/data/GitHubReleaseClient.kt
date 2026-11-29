@@ -2,8 +2,8 @@ package app.bahaplus.tv.data
 
 import app.bahaplus.tv.core.AppUpdates
 import app.bahaplus.tv.core.UpdateCheckResult
+import app.bahaplus.tv.core.readBytesLimited
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -34,16 +34,9 @@ internal class GitHubReleaseClient(
                     val limit = 1024 * 1024
                     require(request.contentLength <= limit)
                     val json = request.inputStream.use { stream ->
-                        val output = ByteArrayOutputStream()
-                        val buffer = ByteArray(8192)
-                        while (true) {
+                        stream.readBytesLimited(limit, {
                             check(!closed && !Thread.currentThread().isInterrupted)
-                            val count = stream.read(buffer)
-                            if (count < 0) break
-                            require(output.size() + count <= limit)
-                            output.write(buffer, 0, count)
-                        }
-                        output.toString("UTF-8")
+                        }).toString(Charsets.UTF_8)
                     }
                     AppUpdates.evaluate(currentVersion, JSONObject(json))
                 }

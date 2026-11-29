@@ -1,19 +1,14 @@
 package app.bahaplus.tv.experiment
 
+import app.bahaplus.tv.core.OfficialSite
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.URI
 import kotlin.math.abs
 import kotlin.math.min
 
 /** Pure protocol decisions shared by the native player and isolated guest experiment. */
 object NativeApiPolicy {
-    fun media(raw: String): Boolean = runCatching {
-        val uri = URI(raw)
-        uri.scheme == "https" && uri.host == "bahamut.akamaized.net" &&
-            uri.port in setOf(-1, 443) && uri.userInfo == null && uri.fragment == null &&
-            uri.path.endsWith(".m3u8") && raw.length <= 4096
-    }.getOrDefault(false)
+    fun media(raw: String): Boolean = OfficialSite.media(raw)
 
     fun playlist(body: JSONObject): Pair<String, String> {
         val data = body.getJSONObject("data")

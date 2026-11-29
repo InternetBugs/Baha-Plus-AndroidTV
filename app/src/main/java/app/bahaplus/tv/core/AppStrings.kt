@@ -21,12 +21,10 @@ object AppStrings {
     fun metadataLabel(traditional: Boolean, raw: String): String {
         if (traditional) return raw
         return when (raw) {
-            "年份" -> "年份"
             "分級說明" -> "分级说明"
             "作品類型" -> "作品类型"
             "導演" -> "导演"
             "製作廠商" -> "制作厂商"
-            "代理商" -> "代理商"
             "評分" -> "评分"
             else -> raw
         }

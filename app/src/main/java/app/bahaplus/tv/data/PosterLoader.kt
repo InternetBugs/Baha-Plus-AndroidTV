@@ -9,7 +9,7 @@ import android.util.LruCache
 import android.widget.ImageView
 import app.bahaplus.tv.core.OfficialSite
 import app.bahaplus.tv.core.posterSampleSize
-import java.io.ByteArrayOutputStream
+import app.bahaplus.tv.core.readBytesLimited
 import java.io.File
 import java.lang.ref.WeakReference
 import java.net.HttpURLConnection
@@ -132,16 +132,9 @@ class PosterLoader(context: Context, lowResources: Boolean) {
                     require(code == 200 && connection.contentType.orEmpty().startsWith("image/"))
                     require(connection.contentLength <= MAX_IMAGE_BYTES)
                     return connection.inputStream.use { stream ->
-                        val output = ByteArrayOutputStream()
-                        val buffer = ByteArray(8192)
-                        while (true) {
+                        stream.readBytesLimited(MAX_IMAGE_BYTES, {
                             if (Thread.currentThread().isInterrupted) error("Cancelled")
-                            val read = stream.read(buffer)
-                            if (read < 0) break
-                            require(output.size() + read <= MAX_IMAGE_BYTES)
-                            output.write(buffer, 0, read)
-                        }
-                        output.toByteArray()
+                        })
                     }
                 }
             } finally {

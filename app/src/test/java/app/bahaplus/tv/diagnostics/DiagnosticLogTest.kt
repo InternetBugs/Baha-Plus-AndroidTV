@@ -57,13 +57,13 @@ class DiagnosticLogTest {
         val directory = temporary.newFolder()
         DiagnosticLog(directory).apply {
             start("test")
-            record("web.error", "webError" to -2, "purpose" to "PLAY")
+            record("player.http", "phase" to "source", "httpStatus" to 503)
         }
         val restarted = DiagnosticLog(directory)
         assertFalse(restarted.recording)
-        assertTrue(restarted.snapshot("test").contains("webError=-2"))
+        assertTrue(restarted.snapshot("test").contains("httpStatus=503"))
         restarted.start("new test")
-        assertFalse(restarted.snapshot("test").contains("webError=-2"))
+        assertFalse(restarted.snapshot("test").contains("httpStatus=503"))
         restarted.clear()
         assertEquals(0, restarted.size())
     }

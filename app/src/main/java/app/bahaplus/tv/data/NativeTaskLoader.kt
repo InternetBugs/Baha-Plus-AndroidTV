@@ -5,22 +5,22 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
-/** One replaceable operation. Cancellation also retires UI callbacks already queued. */
+/** One replaceable operation over a closeable transport. Cancellation also retires queued UI callbacks. */
 internal class NativeTaskLoader(private val deliver: (() -> Unit) -> Unit) {
-    private class Request(val session: OfficialHttpSession) { var future: Future<*>? = null }
+    private class Request(val resource: AutoCloseable) { var future: Future<*>? = null }
     private val executor = ThreadPoolExecutor(2, 2, 10, TimeUnit.SECONDS, LinkedBlockingQueue()).apply {
         allowCoreThreadTimeOut(true)
     }
     @Volatile private var current: Request? = null
     @Volatile private var closed = false
 
-    fun <T> load(session: OfficialHttpSession, operation: (OfficialHttpSession) -> T, done: (Result<T>) -> Unit) {
+    fun <C : AutoCloseable, T> load(resource: C, operation: (C) -> T, done: (Result<T>) -> Unit) {
         cancel()
-        if (closed) { session.close(); return }
-        val request = Request(session)
+        if (closed) { resource.close(); return }
+        val request = Request(resource)
         current = request
         request.future = executor.submit {
-            val result = try { runCatching { operation(session) } } finally { session.close() }
+            val result = try { runCatching { operation(resource) } } finally { resource.close() }
             if (!closed && current === request) deliver {
                 if (!closed && current === request) { current = null; done(result) }
             }
@@ -30,7 +30,7 @@ internal class NativeTaskLoader(private val deliver: (() -> Unit) -> Unit) {
     fun cancel() {
         val previous = current
         current = null
-        previous?.session?.close()
+        previous?.resource?.close()
         previous?.future?.cancel(true)
         executor.purge()
     }

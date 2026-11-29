@@ -3,8 +3,6 @@ package app.bahaplus.tv.ui
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Parcelable
-import android.view.Gravity
-import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -38,10 +36,7 @@ internal class ScheduleScreen(
         initialPrefetchItemCount = if (preferences.lowResources) 4 else 8
     }
     val list: RecyclerView
-    private val emptyPanel: LinearLayout
-    private val emptyTitle: TextView
-    private val emptySubtitle: TextView
-    private val retryButton: TextView
+    private val empty: TvStyle.EmptyPanel
     var selectedDay: Int = initialDay
         private set
 
@@ -52,22 +47,14 @@ internal class ScheduleScreen(
         val picker = TvStyle.horizontal(context)
         val order = intArrayOf(1, 2, 3, 4, 5, 6, 0)
         order.forEachIndexed { idx, day ->
-            val label = AppStrings.weekday(preferences.traditional, day) +
-                if (day == today) tr(" 今天", " 今天") else ""
+            val label = AppStrings.weekday(preferences.traditional, day) + if (day == today) " 今天" else ""
             val button = TvStyle.compactButton(context, label) {
                 if (selectedDay != day) {
                     selectedDay = day
                     onDaySelected(day)
                 }
             }.apply {
-                if (idx == 0) {
-                    nextFocusLeftId = leftTargetId
-                    setOnKeyListener { _, code, event ->
-                        if (code == KeyEvent.KEYCODE_DPAD_LEFT && event.action == KeyEvent.ACTION_DOWN) {
-                            onLeft(); true
-                        } else false
-                    }
-                }
+                if (idx == 0) TvStyle.bindLeftEdge(this, leftTargetId, onLeft)
             }
             picker.addView(button, LayoutParams(-2, dp(42)).apply { rightMargin = dp(6) })
             dayButtons[day] = button
@@ -80,8 +67,7 @@ internal class ScheduleScreen(
             initialItems = emptyList(),
             posters = posters,
             leftTarget = leftTargetId,
-            traditional = preferences.traditional,
-            timeFallback = tr("待定", "待定"),
+            timeFallback = "待定",
             onLeft = onLeft,
             onFocus = { pos, anime -> onFocusRow(selectedDay, pos, anime) },
             onClick = onOpenAnime
@@ -95,24 +81,15 @@ internal class ScheduleScreen(
             setPadding(0, 0, 0, dp(14))
             descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
         }
-        emptyPanel = TvStyle.vertical(context).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(24), dp(14), dp(24), dp(24))
-            visibility = View.GONE
-        }
-        emptyTitle = TvStyle.label(context, "", 22f, bold = true)
-        emptySubtitle = TvStyle.label(context, "", 16f, TvStyle.muted).apply {
-            setPadding(0, dp(12), 0, dp(18))
-        }
-        retryButton = TvStyle.button(context, tr("重试", "重試"), onRetry).apply {
-            nextFocusLeftId = leftTargetId
-        }
-        emptyPanel.addView(emptyTitle)
-        emptyPanel.addView(emptySubtitle)
-        emptyPanel.addView(retryButton, LayoutParams(dp(120), -2))
+        empty = TvStyle.emptyPanel(
+            context,
+            actionLabel = tr("重试", "重試"),
+            leftTargetId = leftTargetId,
+            onAction = onRetry
+        ).also { it.root.visibility = View.GONE }
 
         body.addView(list, FrameLayout.LayoutParams(-1, -1))
-        body.addView(emptyPanel, FrameLayout.LayoutParams(-1, -1))
+        body.addView(empty.root, FrameLayout.LayoutParams(-1, -1))
         addView(body, LayoutParams(-1, 0, 1f))
     }
 
@@ -133,22 +110,22 @@ internal class ScheduleScreen(
         val items = if (catalog.isEmpty()) emptyList() else UpdateSchedule.day(catalog, selectedDay)
         if (items.isEmpty()) {
             list.visibility = View.GONE
-            emptyPanel.visibility = View.VISIBLE
-            emptyTitle.text = when {
+            empty.root.visibility = View.VISIBLE
+            empty.title.text = when {
                 catalog.isEmpty() && catalogLoading -> tr("正在读取时间表", "正在讀取時間表")
                 catalog.isEmpty() -> tr("时间表暂不可用", "時間表暫時無法使用")
                 else -> tr("本日暂无更新", "本日暫無更新")
             }
-            emptySubtitle.text = when {
+            empty.subtitle.text = when {
                 catalog.isEmpty() && catalogLoading -> tr("正在读取官方更新信息。", "正在讀取官方更新資訊。")
                 catalog.isEmpty() -> tr("请检查网络后刷新。", "請檢查網路後重新整理。")
                 else -> tr("切换其他星期查看，或稍后刷新。", "切換其他星期查看，或稍後重新整理。")
             }
             val showRetry = catalog.isEmpty() && !catalogLoading
-            retryButton.visibility = if (showRetry) View.VISIBLE else View.GONE
+            empty.action?.visibility = if (showRetry) View.VISIBLE else View.GONE
             adapter.submit(emptyList(), favoriteIds, selectedDay == today, UpdateSchedule.taipeiMinutesOfDay())
         } else {
-            emptyPanel.visibility = View.GONE
+            empty.root.visibility = View.GONE
             list.visibility = View.VISIBLE
             adapter.submit(items, favoriteIds, selectedDay == today, UpdateSchedule.taipeiMinutesOfDay())
             if (savedState != null) layoutManager.onRestoreInstanceState(savedState)
@@ -160,15 +137,7 @@ internal class ScheduleScreen(
 
     fun focusTarget(preferList: Boolean, position: Int) {
         if (preferList && list.visibility == View.VISIBLE && adapter.itemCount > 0) {
-            val clamped = position.coerceIn(0, adapter.itemCount - 1)
-            list.post {
-                val holder = list.findViewHolderForAdapterPosition(clamped)?.itemView
-                if (holder != null) holder.requestFocus()
-                else {
-                    list.scrollToPosition(clamped)
-                    list.post { list.findViewHolderForAdapterPosition(clamped)?.itemView?.requestFocus() }
-                }
-            }
+            TvStyle.focusRecyclerPosition(list, position)
             return
         }
         dayButtons[selectedDay]?.requestFocus()

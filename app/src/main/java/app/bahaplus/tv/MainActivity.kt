@@ -10,7 +10,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Debug
 import android.os.Handler
 import android.os.Looper
 import android.os.Parcelable
@@ -31,12 +30,12 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.recyclerview.widget.RecyclerView
-import androidx.webkit.WebViewCompat
 import app.bahaplus.tv.core.*
 import app.bahaplus.tv.data.*
 import app.bahaplus.tv.diagnostics.Diagnostics
 import app.bahaplus.tv.experiment.NativeApiClient
 import app.bahaplus.tv.player.NativePlayback
+import app.bahaplus.tv.ui.BackKeyTracker
 import app.bahaplus.tv.ui.CatalogAdapter
 import app.bahaplus.tv.ui.CatalogRow
 import app.bahaplus.tv.ui.DetailAdapter
@@ -95,10 +94,10 @@ class MainActivity : Activity() {
     private var catalogLoading = false
     private var catalogFailed = false
     private var searchLoading = false
-    private var activityPaused = false
-    private var backKeyDown = false
-    private val detailLoader = AnimeDetailLoader(deliver = { handler.post(it) })
-    private val ratingLoader = AnimeDetailLoader(deliver = { handler.post(it) })
+    private var resumed = false
+    private val backKey = BackKeyTracker()
+    private val detailLoader = NativeTaskLoader { handler.post(it) }
+    private val ratingLoader = NativeTaskLoader { handler.post(it) }
     private var ratingLoading = false
     private val catalogLoader = NativeTaskLoader { handler.post(it) }
     private val searchLoader = NativeTaskLoader { handler.post(it) }
@@ -137,7 +136,6 @@ class MainActivity : Activity() {
     private var updateChecking = false
     private var manualUpdateCheck = false
     private var pendingUpdateResult: UpdateCheckResult? = null
-    private var updateUiResumed = false
     private val presentUpdateResult = Runnable { showPendingUpdateResult() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -196,7 +194,7 @@ class MainActivity : Activity() {
             Triple("home", tr("首页", "首頁"), R.drawable.ic_nav_home),
             Triple("schedule", tr("时间表", "時間表"), R.drawable.ic_nav_schedule),
             Triple("search", tr("搜索", "搜尋"), R.drawable.ic_nav_search),
-            Triple("favorites", tr("追番", "追番"), R.drawable.ic_nav_favorites),
+            Triple("favorites", "追番", R.drawable.ic_nav_favorites),
             Triple("history", tr("历史", "歷史"), R.drawable.ic_nav_history),
             Triple("settings", tr("设置", "設定"), R.drawable.ic_nav_settings)
         )
@@ -213,12 +211,7 @@ class MainActivity : Activity() {
                     setCompoundDrawablesRelative(icon, null, null, null)
                     compoundDrawablePadding = dp(10)
                 }
-                setOnKeyListener { _, code, event ->
-                    if (code == KeyEvent.KEYCODE_DPAD_RIGHT && event.action == KeyEvent.ACTION_DOWN) {
-                        focusContent()
-                        true
-                    } else false
-                }
+                TvStyle.bindDpadAction(this, KeyEvent.KEYCODE_DPAD_RIGHT) { focusContent() }
             }
             navigation[key] = button
             rail.addView(button, LinearLayout.LayoutParams(-1, dp(46)).apply { bottomMargin = dp(6) })
@@ -227,12 +220,7 @@ class MainActivity : Activity() {
         accountLabel = TvStyle.label(this, "", 13f, TvStyle.muted).apply { maxLines = 2 }
         accountButton = TvStyle.button(this, "", ::accountAction).apply {
             textSize = 15f
-            setOnKeyListener { _, code, event ->
-                if (code == KeyEvent.KEYCODE_DPAD_RIGHT && event.action == KeyEvent.ACTION_DOWN) {
-                    focusContent()
-                    true
-                } else false
-            }
+            TvStyle.bindDpadAction(this, KeyEvent.KEYCODE_DPAD_RIGHT) { focusContent() }
         }
         rail.addView(accountLabel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         rail.addView(accountButton, LinearLayout.LayoutParams(-1, dp(42)))
@@ -346,10 +334,10 @@ class MainActivity : Activity() {
             "settings" -> renderSettings()
             "favorites" -> {
                 heading(
-                    tr("我的追番", "我的追番"),
+                    "我的追番",
                     if (accountId == null) tr("登录后查看官方追番", "登入後查看官方追番")
                     else if (accountSynced) tr("已从官方同步 · ${favorites.size} 部", "已從官方同步 · ${favorites.size} 部")
-                    else tr("等待官方同步", "等待官方同步")
+                    else "等待官方同步"
                 )
                 if (accountId == null) emptyAccount()
                 else if (favorites.isEmpty()) empty(
@@ -417,23 +405,18 @@ class MainActivity : Activity() {
     }
 
     private fun empty(title: String, subtitle: String, retry: (() -> Unit)? = null): LinearLayout {
-        val panel = TvStyle.vertical(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(26), dp(14), dp(26), dp(26))
-        }
-        panel.addView(TvStyle.label(this, title, 22f, bold = true))
-        panel.addView(TvStyle.label(this, subtitle, 16f, TvStyle.muted).apply {
-            setPadding(0, dp(12), 0, dp(18))
-        })
-        if (retry != null) {
-            val button = TvStyle.button(this, tr("重试", "重試"), retry).apply {
-                nextFocusLeftId = navigation[tab]?.id ?: View.NO_ID
-            }
-            panel.addView(button, LinearLayout.LayoutParams(dp(120), -2))
-            primaryContent = button
-        }
-        content.addView(panel, LinearLayout.LayoutParams(-1, 0, 1f))
-        return panel
+        val panel = TvStyle.emptyPanel(
+            context = this,
+            title = title,
+            subtitle = subtitle,
+            horizontalPaddingDp = 26,
+            actionLabel = if (retry != null) tr("重试", "重試") else null,
+            leftTargetId = navigation[tab]?.id ?: View.NO_ID,
+            onAction = retry
+        )
+        panel.action?.let { primaryContent = it }
+        content.addView(panel.root, LinearLayout.LayoutParams(-1, 0, 1f))
+        return panel.root
     }
 
     private fun emptyAccount() {
@@ -516,11 +499,7 @@ class MainActivity : Activity() {
                 if (detailFocus == 3) {
                     val pos = dAdapter.episodeAdapterPosition(episodePosition)
                     if (pos != null) {
-                        dList.scrollToPosition(pos)
-                        dList.post {
-                            dList.findViewHolderForAdapterPosition(pos)?.itemView?.requestFocus()
-                                ?: dList.post { dList.findViewHolderForAdapterPosition(pos)?.itemView?.requestFocus() }
-                        }
+                        TvStyle.focusRecyclerPosition(dList, pos)
                         return
                     }
                 }
@@ -549,15 +528,7 @@ class MainActivity : Activity() {
         }
         val list = grid
         if (list == null) { primaryContent?.requestFocus(); return }
-        val position = lastCardPosition.coerceIn(0, (list.adapter?.itemCount ?: 1) - 1)
-        list.post {
-            val child = list.findViewHolderForAdapterPosition(position)?.itemView
-            if (child != null) child.requestFocus()
-            else {
-                list.scrollToPosition(position)
-                list.post { list.findViewHolderForAdapterPosition(position)?.itemView?.requestFocus() }
-            }
-        }
+        TvStyle.focusRecyclerPosition(list, lastCardPosition)
     }
 
     private fun renderSchedule() {
@@ -636,7 +607,7 @@ class MainActivity : Activity() {
 
     private fun submitSearch(raw: String) {
         Diagnostics.record("ui.search")
-        val query = raw.trim().codePoints().limit(100).toArray().let { String(it, 0, it.size) }
+        val query = OfficialSite.limitKeyword(raw)
         if (query.isBlank()) return
         (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager)
             .hideSoftInputFromWindow(window.decorView.windowToken, 0)
@@ -700,7 +671,8 @@ class MainActivity : Activity() {
             }?.latestVideoId.orEmpty()
         }
         Diagnostics.record("detail.request")
-        detailLoader.load(anime.copy(latestVideoId = knownVideo), resumeVideo) { result ->
+        val target = anime.copy(latestVideoId = knownVideo)
+        detailLoader.load(OfficialAnimeApi(), { it.detail(target, resumeVideo) }) { result ->
             if (isFinishing || isDestroyed || !detailsOpen || playingVideo.isNotEmpty() || selectedAnime?.id != anime.id) {
                 return@load
             }
@@ -743,9 +715,9 @@ class MainActivity : Activity() {
         val fanId = detail.ratingFanId ?: return
         ratingLoading = true
         detailAdapter?.updateRating(detail.rating, loading = true)
-        ratingLoader.loadRating(fanId) { result ->
+        ratingLoader.load(OfficialAnimeApi(), { it.rating(fanId) }) { result ->
             if (isFinishing || isDestroyed || !detailsOpen || playingVideo.isNotEmpty() ||
-                currentDetail?.animeId != detail.animeId || currentDetail?.ratingFanId != fanId) return@loadRating
+                currentDetail?.animeId != detail.animeId || currentDetail?.ratingFanId != fanId) return@load
             ratingLoading = false
             result.onSuccess { rating ->
                 currentDetail = currentDetail?.copy(rating = rating)
@@ -832,13 +804,13 @@ class MainActivity : Activity() {
                 if (detailsOpen && selectedAnime?.id == id) {
                     detailAdapter?.updateFavorite(desired)
                     showNotice(
-                        if (desired) tr("已加入追番", "已加入追番") else tr("已取消追番", "已取消追番"),
+                        if (desired) "已加入追番" else "已取消追番",
                         isWarning = false
                     )
                 }
             }.onFailure { nativeRequestError(it) }
         }
-        showNotice(tr("正在更新追番", "正在更新追番"), isWarning = false)
+        showNotice("正在更新追番", isWarning = false)
     }
 
     private fun play(videoId: String) {
@@ -904,7 +876,7 @@ class MainActivity : Activity() {
             actions = listOf(
                 TvDialog.Action(tr("返回详情", "返回詳情")) { exitPlayback() },
                 TvDialog.Action(tr("选集", "選集")) { chooseEndedEpisode() },
-                TvDialog.Action(tr("重播", "重播"), primary = true) { play(playingVideo) }
+                TvDialog.Action("重播", primary = true) { play(playingVideo) }
             ),
             focusIndex = 2,
             onCancel = { exitPlayback() }
@@ -1008,7 +980,7 @@ class MainActivity : Activity() {
             title = tr("当前账号", "目前帳號"),
             message = accountName,
             actions = listOf(
-                TvDialog.Action(tr("返回", "返回")),
+                TvDialog.Action("返回"),
                 TvDialog.Action(tr("退出登录", "登出")) {
                     retireAccountRequests()
                     releasePortal()
@@ -1066,7 +1038,7 @@ class MainActivity : Activity() {
                 }
             }
             result.exceptionOrNull()?.let { error ->
-                if (!activityPaused) nativeRequestError(error)
+                if (resumed) nativeRequestError(error)
             }
         }
     }
@@ -1233,7 +1205,6 @@ class MainActivity : Activity() {
             context = this,
             preferences = preferences,
             leftTargetId = navigation["settings"]!!.id,
-            initialFocusKey = settingsFocus,
             initialScrollY = settingsScrollY,
             onLeft = { navigation["settings"]?.requestFocus() },
             onFocusChanged = { settingsFocus = it },
@@ -1276,7 +1247,7 @@ class MainActivity : Activity() {
                         .setPrimaryClip(ClipData.newPlainText("Baha Plus TV", info))
                     showNotice(tr("已复制系统信息", "已複製系統資訊"), isWarning = false)
                 },
-                TvDialog.Action(tr("返回", "返回"), primary = true)
+                TvDialog.Action("返回", primary = true)
             ),
             focusIndex = 1
         )
@@ -1326,21 +1297,17 @@ class MainActivity : Activity() {
         handler.post(presentUpdateResult)
     }
 
-    private fun compatibility(): String {
-        val provider = runCatching { WebViewCompat.getCurrentWebViewPackage(this)?.versionName }.getOrNull() ?: "Unavailable"
-        val memory = Debug.MemoryInfo().also { Debug.getMemoryInfo(it) }
-        return "Baha Plus TV ${BuildConfig.VERSION_NAME}\nAndroid ${Build.VERSION.RELEASE} / API ${Build.VERSION.SDK_INT}\n" +
-            "ABI ${Build.SUPPORTED_ABIS.joinToString()}\nWebView $provider\n" +
-            "App process PSS ${memory.totalPss / 1024} MiB\n" +
-            "Low resources ${preferences.lowResources}\nLast error ${lastError.ifBlank { "none" }}"
-    }
+    private fun compatibility(): String =
+        "Baha Plus TV ${BuildConfig.VERSION_NAME}\n" +
+            Diagnostics.systemSummary(this, preferences) + "\n" +
+            "Last error ${lastError.ifBlank { "none" }}"
 
     private fun showText(title: String, text: String) {
         activeDialog = TvDialog.text(
             context = this,
             title = title,
             body = text,
-            actions = listOf(TvDialog.Action(tr("返回", "返回"), primary = true)),
+            actions = listOf(TvDialog.Action("返回", primary = true)),
             focusIndex = 0
         )
     }
@@ -1369,7 +1336,7 @@ class MainActivity : Activity() {
     }
 
     private fun showPendingUpdateResult() {
-        if (pendingUpdateResult == null || !updateUiResumed || !hasWindowFocus() || isFinishing || isDestroyed ||
+        if (pendingUpdateResult == null || !resumed || !hasWindowFocus() || isFinishing || isDestroyed ||
             loginOpening || qrLoginView != null || diagnosticsView != null ||
             playingVideo.isNotEmpty() || activeDialog?.isShowing == true) return
         val result = pendingUpdateResult
@@ -1384,14 +1351,14 @@ class MainActivity : Activity() {
 
     private fun showUpdateDialog(release: AppRelease) {
         val message = tr("当前版本：", "目前版本：") + BuildConfig.VERSION_NAME + "\n" +
-            tr("最新版本：", "最新版本：") + release.versionName +
+            "最新版本：${release.versionName}" +
             if (release.notes.isBlank()) "" else "\n\n" + release.notes
         activeDialog = TvDialog.confirm(
             context = this,
             title = tr("发现新版本", "發現新版本"),
             message = message,
             actions = listOf(
-                TvDialog.Action(tr("取消", "取消")),
+                TvDialog.Action("取消"),
                 TvDialog.Action(tr("前往 GitHub 下载", "前往 GitHub 下載"), primary = true) {
                     openReleasePage(release.pageUrl)
                 }
@@ -1427,18 +1394,7 @@ class MainActivity : Activity() {
     @SuppressLint("GestureBackNavigation")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (native?.handle(event) == true) return true
-        if (event.keyCode == KeyEvent.KEYCODE_BACK) {
-            if (event.action == KeyEvent.ACTION_DOWN) {
-                backKeyDown = true
-                return true
-            }
-            if (event.action == KeyEvent.ACTION_UP) {
-                val triggered = backKeyDown && !event.isCanceled
-                backKeyDown = false
-                if (triggered) back()
-                return true
-            }
-        }
+        if (backKey.handle(event, ::back)) return true
         return super.dispatchKeyEvent(event)
     }
 
@@ -1470,8 +1426,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         Diagnostics.record("app.resumed")
-        activityPaused = false
-        updateUiResumed = true
+        resumed = true
         handler.post(presentUpdateResult)
         if (portalAvailable) portal.foreground(true)
         native?.resumeLifecycle()
@@ -1484,9 +1439,8 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         Diagnostics.record("app.paused")
-        activityPaused = true
-        updateUiResumed = false
-        backKeyDown = false
+        resumed = false
+        backKey.reset()
         native?.pauseForLifecycle()
         if (portalAvailable) portal.foreground(false)
         super.onPause()

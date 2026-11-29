@@ -44,9 +44,7 @@ internal class SearchScreen(
     private val historyScroll: HorizontalScrollView
     private val adapter: CatalogAdapter
     private val layoutManager: TvGridLayoutManager
-    private val emptyPanel: LinearLayout
-    private val emptyTitle: TextView
-    private val emptySubtitle: TextView
+    private val empty: TvStyle.EmptyPanel
     private var updatingInput = false
 
     init {
@@ -145,19 +143,10 @@ internal class SearchScreen(
             setPadding(0, 0, 0, dp(14))
             descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
         }
-        emptyPanel = TvStyle.vertical(context).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(24), dp(14), dp(24), dp(24))
-        }
-        emptyTitle = TvStyle.label(context, "", 22f, bold = true)
-        emptySubtitle = TvStyle.label(context, "", 16f, TvStyle.muted).apply {
-            setPadding(0, dp(12), 0, dp(18))
-        }
-        emptyPanel.addView(emptyTitle)
-        emptyPanel.addView(emptySubtitle)
+        empty = TvStyle.emptyPanel(context)
 
         body.addView(list, FrameLayout.LayoutParams(-1, -1))
-        body.addView(emptyPanel, FrameLayout.LayoutParams(-1, -1))
+        body.addView(empty.root, FrameLayout.LayoutParams(-1, -1))
         addView(body, LayoutParams(-1, 0, 1f))
     }
 
@@ -189,14 +178,7 @@ internal class SearchScreen(
                 textSize = 13f
                 minHeight = dp(34)
                 setPadding(dp(11), dp(5), dp(11), dp(5))
-                if (idx == 0) {
-                    nextFocusLeftId = leftTargetId
-                    setOnKeyListener { _, code, event ->
-                        if (code == KeyEvent.KEYCODE_DPAD_LEFT && event.action == KeyEvent.ACTION_DOWN) {
-                            onLeft(); true
-                        } else false
-                    }
-                }
+                if (idx == 0) TvStyle.bindLeftEdge(this, leftTargetId, onLeft)
             }
             historyRow.addView(chip, LayoutParams(-2, dp(34)).apply { rightMargin = dp(6) })
         }
@@ -216,34 +198,26 @@ internal class SearchScreen(
     fun bind(query: String, results: List<Anime>, loading: Boolean, savedState: Parcelable? = null) {
         refreshHistoryChips()
         if (results.isNotEmpty()) {
-            emptyPanel.visibility = View.GONE
+            empty.root.visibility = View.GONE
             list.visibility = View.VISIBLE
             adapter.submit(results.map { CatalogRow.Card(it) }, preferences.lowResources)
             if (savedState != null) layoutManager.onRestoreInstanceState(savedState)
         } else {
             list.visibility = View.GONE
-            emptyPanel.visibility = View.VISIBLE
+            empty.root.visibility = View.VISIBLE
             adapter.submit(emptyList(), preferences.lowResources)
-            emptyTitle.text = when {
+            empty.title.text = when {
                 loading && query.isNotBlank() -> tr("正在搜索", "正在搜尋")
                 query.isBlank() -> tr("从片名开始", "從片名開始")
                 else -> tr("没有找到结果", "沒有找到結果")
             }
-            emptySubtitle.text = tr("按确认键打开电视键盘，再选择搜索。", "按確認鍵開啟電視鍵盤，再選擇搜尋。")
+            empty.subtitle.text = tr("按确认键打开电视键盘，再选择搜索。", "按確認鍵開啟電視鍵盤，再選擇搜尋。")
         }
     }
 
     fun focusTarget(preferGrid: Boolean, position: Int) {
         if (preferGrid && list.visibility == View.VISIBLE && adapter.itemCount > 0) {
-            val clamped = position.coerceIn(0, adapter.itemCount - 1)
-            list.post {
-                val child = list.findViewHolderForAdapterPosition(clamped)?.itemView
-                if (child != null) child.requestFocus()
-                else {
-                    list.scrollToPosition(clamped)
-                    list.post { list.findViewHolderForAdapterPosition(clamped)?.itemView?.requestFocus() }
-                }
-            }
+            TvStyle.focusRecyclerPosition(list, position)
             return
         }
         input.requestFocus()

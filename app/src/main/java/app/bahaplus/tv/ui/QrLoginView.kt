@@ -60,7 +60,7 @@ class QrLoginView(
         }, LayoutParams(-1, -2).apply { topMargin = dp(16); bottomMargin = dp(16) })
         instructions.addView(status, LayoutParams(-1, dp(48)))
         instructions.addView(refresh, LayoutParams(-1, dp(44)))
-        instructions.addView(TvStyle.button(context, tr("返回", "返回"), onCancel),
+        instructions.addView(TvStyle.button(context, "返回", onCancel),
             LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
         addView(instructions, LayoutParams(dp(380), -2))
         loading()

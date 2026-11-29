@@ -5,8 +5,8 @@ import app.bahaplus.tv.core.AnimeDetail
 import app.bahaplus.tv.core.Episode
 import app.bahaplus.tv.core.OfficialSite
 import app.bahaplus.tv.core.RatingSummary
+import app.bahaplus.tv.core.readBytesLimited
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -15,7 +15,7 @@ import java.net.URLEncoder
 /** Anonymous public metadata only. Account and playback use separate native HTTP sessions. */
 internal class OfficialAnimeApi(
     private val openConnection: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }
-) {
+) : AutoCloseable {
     private val lock = Any()
     @Volatile private var closed = false
     private var connection: HttpURLConnection? = null
@@ -131,7 +131,7 @@ internal class OfficialAnimeApi(
 
     private fun resolveVideo(anime: Anime): String {
         // Favorites and the homepage's popularity cards may contain only a series ID.
-        val keyword = anime.title.trim().codePoints().limit(100).toArray().let { String(it, 0, it.size) }
+        val keyword = OfficialSite.limitKeyword(anime.title)
         require(keyword.isNotBlank())
         val data = request(URL("$API/anime/v1/search.php?kw=${URLEncoder.encode(keyword, "UTF-8")}"))
         val records = data.getJSONArray("animeList")
@@ -169,16 +169,8 @@ internal class OfficialAnimeApi(
             }
             if (request.contentLength > MAX_BYTES) throw AnimeDetailException("detail-too-large")
             val raw = request.inputStream.use { stream ->
-                val bytes = ByteArrayOutputStream()
-                val buffer = ByteArray(8192)
-                while (true) {
-                    checkOpen()
-                    val count = stream.read(buffer)
-                    if (count < 0) break
-                    if (bytes.size() + count > MAX_BYTES) throw AnimeDetailException("detail-too-large")
-                    bytes.write(buffer, 0, count)
-                }
-                bytes.toString("UTF-8")
+                stream.readBytesLimited(MAX_BYTES, ::checkOpen) { throw AnimeDetailException("detail-too-large") }
+                    .toString(Charsets.UTF_8)
             }
             val body = JSONObject(raw)
             if (!body.isNull("error")) throw AnimeDetailException("detail-rejected")
@@ -190,7 +182,7 @@ internal class OfficialAnimeApi(
         }
     }
 
-    fun close() {
+    override fun close() {
         val request = synchronized(lock) {
             closed = true
             connection.also { connection = null }
@@ -203,7 +195,7 @@ internal class OfficialAnimeApi(
     }
 
     companion object {
-        private const val API = "https://api.gamer.com.tw"
+        private const val API = OfficialSite.API
         internal const val MAX_BYTES = 2000000
         private val identifier = Regex("^[1-9][0-9]{0,9}$")
         private fun validId(value: String) = identifier.matches(value)

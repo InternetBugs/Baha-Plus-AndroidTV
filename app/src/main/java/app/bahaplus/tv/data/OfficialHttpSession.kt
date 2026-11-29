@@ -1,13 +1,12 @@
 package app.bahaplus.tv.data
 
 import app.bahaplus.tv.core.OfficialSite
+import app.bahaplus.tv.core.readBytesLimited
 import app.bahaplus.tv.experiment.GuestCookieJar
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
-import java.net.URLDecoder
 import java.net.URLEncoder
 
 /** Per-operation cookies, fixed official origins, no redirects or global cookie handler. */
@@ -50,10 +49,7 @@ internal class OfficialHttpSession(
             val values = cookies.header(URI("$WEB/")).split(';').map { it.trim() }
                 .filter { it.substringBefore('=') == name }
             if (values.size != 1) return null
-            return runCatching {
-                // js.cookie uses decodeURIComponent: a literal '+' stays '+'.
-                URLDecoder.decode(values.single().substringAfter('=', "").replace("+", "%2B"), "UTF-8")
-            }.getOrNull()
+            return OfficialSite.decodeUriComponent(values.single().substringAfter('=', ""))
         }
         if (value("BAHAID")?.equals(owner, true) != true) return null
         return value("BAHANICK")?.let(InertHtml::decode)
@@ -137,16 +133,8 @@ internal class OfficialHttpSession(
             if (status != 200) throw NativeApiException("http-$status")
             if (request.contentLength > MAX_BYTES) throw NativeApiException("response-too-large")
             val text = request.inputStream.use { stream ->
-                val output = ByteArrayOutputStream()
-                val buffer = ByteArray(8192)
-                while (true) {
-                    checkCurrent()
-                    val count = stream.read(buffer)
-                    if (count < 0) break
-                    if (output.size() + count > MAX_BYTES) throw NativeApiException("response-too-large")
-                    output.write(buffer, 0, count)
-                }
-                output.toString("UTF-8")
+                stream.readBytesLimited(MAX_BYTES, ::checkCurrent) { throw NativeApiException("response-too-large") }
+                    .toString(Charsets.UTF_8)
             }
             if (text.contains("challenge-platform") || text.contains("cf-chl-")) {
                 throw NativeApiException("verification-required")
@@ -178,8 +166,8 @@ internal class OfficialHttpSession(
     }
 
     companion object {
-        const val WEB = "https://ani.gamer.com.tw"
-        const val API = "https://api.gamer.com.tw"
+        const val WEB = OfficialSite.ORIGIN
+        const val API = OfficialSite.API
         private const val MAX_BYTES = 2_000_000
         private val HOSTS = setOf("ani.gamer.com.tw", "api.gamer.com.tw")
         private fun isRetryable(code: String): Boolean {

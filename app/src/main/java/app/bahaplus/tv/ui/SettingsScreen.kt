@@ -3,7 +3,6 @@ package app.bahaplus.tv.ui
 import android.annotation.SuppressLint
 import android.content.Context
 import android.view.Gravity
-import android.view.KeyEvent
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -20,7 +19,6 @@ internal class SettingsScreen(
     context: Context,
     private val preferences: Preferences,
     private val leftTargetId: Int,
-    initialFocusKey: String,
     initialScrollY: Int,
     private val onLeft: () -> Unit,
     private val onFocusChanged: (String) -> Unit,
@@ -51,12 +49,7 @@ internal class SettingsScreen(
             val button = TvStyle.button(context, label, action).apply {
                 gravity = Gravity.CENTER_VERTICAL or Gravity.START
                 textSize = 17f
-                nextFocusLeftId = leftTargetId
-                setOnKeyListener { _, code, event ->
-                    if (code == KeyEvent.KEYCODE_DPAD_LEFT && event.action == KeyEvent.ACTION_DOWN) {
-                        onLeft(); true
-                    } else false
-                }
+                TvStyle.bindLeftEdge(this, leftTargetId, onLeft)
                 setOnFocusChangeListener { _, focused -> if (focused) onFocusChanged(key) }
             }
             val desc = TvStyle.label(context, description, 13f, TvStyle.muted).apply {
@@ -124,7 +117,6 @@ internal class SettingsScreen(
         )
 
         post { scrollTo(0, initialScrollY) }
-        buttons[initialFocusKey]?.let { /* focus handled explicitly by MainActivity.focusContent() */ }
     }
 
     fun refresh(accountId: String?, accountName: String, updateChecking: Boolean) {

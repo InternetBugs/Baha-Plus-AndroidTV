@@ -1,18 +1,16 @@
 package app.bahaplus.tv.ui
 
+import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.drawable.ClipDrawable
-import android.graphics.drawable.LayerDrawable
 import android.view.Gravity
 import android.widget.LinearLayout
-import android.widget.ProgressBar
 import app.bahaplus.tv.core.AppStrings
 import app.bahaplus.tv.core.RatingSummary
 import java.util.Locale
 
 /** Static native views: no web content, animation, image requests, or focus stops. */
+@SuppressLint("ViewConstructor")
 internal class AnimeRatingView(context: Context, private val traditional: Boolean) : LinearLayout(context) {
-    constructor(context: Context) : this(context, false)
 
     init {
         orientation = HORIZONTAL
@@ -48,17 +46,7 @@ internal class AnimeRatingView(context: Context, private val traditional: Boolea
             row.addView(TvStyle.label(context, "★".repeat(stars), 12f, TvStyle.warning).apply {
                 gravity = Gravity.END or Gravity.CENTER_VERTICAL
             }, LayoutParams(dp(70), -2).apply { rightMargin = dp(10) })
-            val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
-                isIndeterminate = false
-                max = 10000
-                progressDrawable = LayerDrawable(arrayOf(
-                    TvStyle.shape(context, TvStyle.rail, radius = 3),
-                    ClipDrawable(TvStyle.shape(context, TvStyle.focus, radius = 3), Gravity.START,
-                        ClipDrawable.HORIZONTAL)
-                )).apply {
-                    setId(0, android.R.id.background)
-                    setId(1, android.R.id.progress)
-                }
+            val progress = TvStyle.progressBar(context, max = 10000, trackColor = TvStyle.rail).apply {
                 progress = if (rating.count == 0) 0 else (count.toLong() * max / rating.count).toInt()
                 importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
             }
@@ -66,7 +54,7 @@ internal class AnimeRatingView(context: Context, private val traditional: Boolea
             row.addView(TvStyle.label(context, count.toString(), 12f, TvStyle.muted).apply {
                 gravity = Gravity.END or Gravity.CENTER_VERTICAL
             }, LayoutParams(dp(56), -2).apply { leftMargin = dp(10) })
-            row.contentDescription = text("$stars 星，$count 人", "$stars 星，$count 人")
+            row.contentDescription = "$stars 星，$count 人"
             chart.addView(row, LayoutParams(-1, dp(15)))
         }
     }

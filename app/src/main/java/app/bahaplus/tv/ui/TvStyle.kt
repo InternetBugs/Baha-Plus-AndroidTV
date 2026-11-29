@@ -5,14 +5,18 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.Typeface
+import android.graphics.drawable.ClipDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.StateListDrawable
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewOutlineProvider
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.recyclerview.widget.RecyclerView
 
 object TvStyle {
     val background = Color.rgb(16, 26, 36)
@@ -133,4 +137,121 @@ object TvStyle {
 
     fun vertical(context: Context) = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     fun horizontal(context: Context) = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+
+    fun progressBar(
+        context: Context,
+        max: Int = 1000,
+        trackColor: Int = surface,
+        fillColor: Int = focus,
+        secondaryColor: Int? = null,
+        radius: Int = 3
+    ): ProgressBar = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
+        isIndeterminate = false
+        this.max = max
+        val layers = if (secondaryColor != null) {
+            arrayOf(
+                shape(context, trackColor, radius = radius),
+                ClipDrawable(shape(context, secondaryColor, radius = radius), Gravity.START, ClipDrawable.HORIZONTAL),
+                ClipDrawable(shape(context, fillColor, radius = radius), Gravity.START, ClipDrawable.HORIZONTAL)
+            )
+        } else {
+            arrayOf(
+                shape(context, trackColor, radius = radius),
+                ClipDrawable(shape(context, fillColor, radius = radius), Gravity.START, ClipDrawable.HORIZONTAL)
+            )
+        }
+        progressDrawable = LayerDrawable(layers).apply {
+            setId(0, android.R.id.background)
+            if (secondaryColor != null) {
+                setId(1, android.R.id.secondaryProgress)
+                setId(2, android.R.id.progress)
+            } else {
+                setId(1, android.R.id.progress)
+            }
+        }
+    }
+
+    class EmptyPanel(
+        val root: LinearLayout,
+        val title: TextView,
+        val subtitle: TextView,
+        val action: TextView?
+    )
+
+    fun emptyPanel(
+        context: Context,
+        title: String = "",
+        subtitle: String = "",
+        horizontalPaddingDp: Int = 24,
+        actionLabel: String? = null,
+        leftTargetId: Int = View.NO_ID,
+        onAction: (() -> Unit)? = null
+    ): EmptyPanel {
+        val root = vertical(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(context, horizontalPaddingDp), dp(context, 14), dp(context, horizontalPaddingDp), dp(context, 24))
+        }
+        val titleView = label(context, title, 22f, bold = true)
+        val subtitleView = label(context, subtitle, 16f, muted).apply {
+            setPadding(0, dp(context, 12), 0, dp(context, 18))
+        }
+        root.addView(titleView)
+        root.addView(subtitleView)
+        val actionView = if (actionLabel != null && onAction != null) {
+            button(context, actionLabel, onAction).apply {
+                if (leftTargetId != View.NO_ID) nextFocusLeftId = leftTargetId
+            }.also { root.addView(it, LinearLayout.LayoutParams(dp(context, 120), -2)) }
+        } else null
+        return EmptyPanel(root, titleView, subtitleView, actionView)
+    }
+
+    fun bindDpadAction(view: View, keyCode: Int, action: () -> Unit) {
+        view.setOnKeyListener { _, code, event ->
+            if (code == keyCode && event.action == KeyEvent.ACTION_DOWN) {
+                action()
+                true
+            } else false
+        }
+    }
+
+    fun bindLeftEdge(view: View, leftTargetId: Int, onLeft: () -> Unit) {
+        view.nextFocusLeftId = leftTargetId
+        bindDpadAction(view, KeyEvent.KEYCODE_DPAD_LEFT, onLeft)
+    }
+
+    fun focusRecyclerPosition(list: RecyclerView, position: Int) {
+        val count = list.adapter?.itemCount ?: return
+        if (count <= 0) return
+        val clamped = position.coerceIn(0, count - 1)
+        list.post {
+            val child = list.findViewHolderForAdapterPosition(clamped)?.itemView
+            if (child != null) child.requestFocus()
+            else {
+                list.scrollToPosition(clamped)
+                list.post { list.findViewHolderForAdapterPosition(clamped)?.itemView?.requestFocus() }
+            }
+        }
+    }
+}
+
+/** Tracks hardware KEYCODE_BACK press/release pairs so cancelled presses do not trigger back navigation. */
+internal class BackKeyTracker {
+    private var down = false
+
+    fun reset() { down = false }
+
+    fun handle(event: KeyEvent, onBack: () -> Unit): Boolean {
+        if (event.keyCode != KeyEvent.KEYCODE_BACK) return false
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            down = true
+            return true
+        }
+        if (event.action == KeyEvent.ACTION_UP) {
+            val triggered = down && !event.isCanceled
+            down = false
+            if (triggered) onBack()
+            return true
+        }
+        return false
+    }
 }

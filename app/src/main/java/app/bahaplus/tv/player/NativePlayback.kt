@@ -3,8 +3,6 @@ package app.bahaplus.tv.player
 import android.app.AlertDialog
 import android.content.Context
 import android.content.res.ColorStateList
-import android.graphics.drawable.ClipDrawable
-import android.graphics.drawable.LayerDrawable
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -16,7 +14,6 @@ import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -38,6 +35,7 @@ import app.bahaplus.tv.diagnostics.Diagnostics
 import app.bahaplus.tv.experiment.ApiFailure
 import app.bahaplus.tv.experiment.NativeApiClient
 import app.bahaplus.tv.experiment.WatchClock
+import app.bahaplus.tv.ui.BackKeyTracker
 import app.bahaplus.tv.ui.TvDialog
 import app.bahaplus.tv.ui.TvStyle
 import java.util.Locale
@@ -85,7 +83,7 @@ class NativePlayback(
     private val timeline = TvStyle.label(context, "", 14f, TvStyle.muted).apply {
         maxLines = 1
     }
-    private val progress = styledProgressBar()
+    private val progress = TvStyle.progressBar(context, secondaryColor = TvStyle.muted)
     private val seekOsd = TvStyle.vertical(context).apply {
         background = TvStyle.shape(context, 0xD9101A24.toInt(), TvStyle.surface, width = 1, radius = 10)
         setPadding(dp(18), dp(10), dp(18), dp(12))
@@ -95,7 +93,7 @@ class NativePlayback(
     private val seekOsdLabel = TvStyle.label(context, "", 16f, TvStyle.text, bold = true).apply {
         maxLines = 1
     }
-    private val seekOsdProgress = styledProgressBar()
+    private val seekOsdProgress = TvStyle.progressBar(context, secondaryColor = TvStyle.muted)
     private lateinit var playButton: ImageButton
     private lateinit var qualityButton: TextView
     private lateinit var speedButton: TextView
@@ -112,7 +110,7 @@ class NativePlayback(
     private var foreground = true
     private var endedSent = false
     private var errorSent = false
-    private var backKeyDown = false
+    private val backKey = BackKeyTracker()
     private val worker = Executors.newSingleThreadExecutor()
     private var phase = "preparing"
     private var preparation: NativeApiClient.Preparation? = null
@@ -165,7 +163,7 @@ class NativePlayback(
         .setUserAgent(OfficialSite.USER_AGENT)
         .setConnectTimeoutMs(12000).setReadTimeoutMs(15000)
         .setAllowCrossProtocolRedirects(false)
-        .setDefaultRequestProperties(mapOf("Referer" to "https://ani.gamer.com.tw/", "Origin" to "https://ani.gamer.com.tw"))
+        .setDefaultRequestProperties(mapOf("Referer" to "${OfficialSite.ORIGIN}/", "Origin" to OfficialSite.ORIGIN))
     val player: ExoPlayer = ExoPlayer.Builder(context)
         .setLoadControl(DefaultLoadControl.Builder()
             .setBufferDurationsMs(5000, 20000, 1000, 2000)
@@ -190,7 +188,7 @@ class NativePlayback(
                 adSkip.isFocusable = available
                 if (available && !wasAvailable) adSkip.requestFocus()
                 adSkip.text = if (available) tr("跳过广告", "跳過廣告")
-                    else tr("广告 ", "廣告 ") + ceil((30 - adWatch.total).coerceAtLeast(0.0)).toInt() + tr(" 秒", " 秒")
+                    else tr("广告 ", "廣告 ") + ceil((30 - adWatch.total).coerceAtLeast(0.0)).toInt() + " 秒"
                 adLabel.text = tr("正在播放官方广告", "正在播放官方廣告")
             }
             if (committed) {
@@ -238,7 +236,7 @@ class NativePlayback(
             }
 
         val replayButton = iconAction(R.drawable.ic_replay_10, tr("后退 10 秒", "後退 10 秒")) { seek(-10000) }
-        playButton = iconAction(R.drawable.ic_play, tr("播放", "播放")) { toggle() }
+        playButton = iconAction(R.drawable.ic_play, "播放") { toggle() }
         val forwardButton = iconAction(R.drawable.ic_forward_10, tr("快进 10 秒", "快進 10 秒")) { seek(10000) }
         danmakuControls = DanmakuControls(
             context = context,
@@ -266,7 +264,7 @@ class NativePlayback(
         qualityButton = optionButton(first = true, qualityLabel()) { chooseQuality() }
         speedButton = optionButton(text = context.getString(R.string.playback_speed, preferences.speed.toString())) { chooseSpeed() }
         optionButton(text = tr("选集", "選集")) { chooseEpisode() }
-        optionButton(text = tr("返回", "返回")) { onExit() }
+        optionButton(text = "返回") { onExit() }
         controls.addView(optionsRow)
 
         seekOsd.addView(seekOsdLabel)
@@ -321,7 +319,7 @@ class NativePlayback(
                 view.keepScreenOn = isPlaying
                 val activePlay = isPlaying || (player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)
                 playButton.setImageResource(if (activePlay) R.drawable.ic_pause else R.drawable.ic_play)
-                playButton.contentDescription = if (activePlay) tr("暂停", "暫停") else tr("播放", "播放")
+                playButton.contentDescription = if (activePlay) tr("暂停", "暫停") else "播放"
                 if (committed && !released) {
                     sampleWatch(foreground && isPlaying)
                     reportState()
@@ -356,21 +354,6 @@ class NativePlayback(
             if (foreground) showConsent()
         }
     }
-
-    private fun styledProgressBar(): ProgressBar =
-        ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
-            isIndeterminate = false
-            max = 1000
-            progressDrawable = LayerDrawable(arrayOf(
-                TvStyle.shape(context, TvStyle.surface, radius = 3),
-                ClipDrawable(TvStyle.shape(context, TvStyle.muted, radius = 3), Gravity.START, ClipDrawable.HORIZONTAL),
-                ClipDrawable(TvStyle.shape(context, TvStyle.focus, radius = 3), Gravity.START, ClipDrawable.HORIZONTAL)
-            )).apply {
-                setId(0, android.R.id.background)
-                setId(1, android.R.id.secondaryProgress)
-                setId(2, android.R.id.progress)
-            }
-        }
 
     private fun showConsent() {
         if (phase != "consent" || consentDialog != null || released) return
@@ -614,16 +597,7 @@ class NativePlayback(
         }
         if (!committed) return false
         val key = event.keyCode
-        if (key == KeyEvent.KEYCODE_BACK) {
-            if (event.action == KeyEvent.ACTION_DOWN) {
-                backKeyDown = true
-            } else if (event.action == KeyEvent.ACTION_UP) {
-                val triggered = backKeyDown && !event.isCanceled
-                backKeyDown = false
-                if (triggered) handleBack()
-            }
-            return true
-        }
+        if (backKey.handle(event) { handleBack() }) return true
         if (key in intArrayOf(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY,
                 KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_REWIND)) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) when (key) {
@@ -673,7 +647,7 @@ class NativePlayback(
     }
     private fun chooseSpeed() {
         val speeds = listOf(.5f, .75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
-        showChoice(tr("播放速度", "播放速度"), speeds.map { "${it}×" }, speeds.indexOf(preferences.speed)) { index ->
+        showChoice("播放速度", speeds.map { "${it}×" }, speeds.indexOf(preferences.speed)) { index ->
             preferences.speed = speeds[index]
             watch.discontinuity()
             player.setPlaybackSpeed(speeds[index])
@@ -700,7 +674,7 @@ class NativePlayback(
             title = title,
             items = values,
             selected = selected,
-            cancelLabel = tr("返回", "返回"),
+            cancelLabel = "返回",
             onSelect = action,
             onDismiss = { dialogOpen = false; chooser = null; if (!released) showControls() }
         )
@@ -721,6 +695,7 @@ class NativePlayback(
     }
     fun pauseForLifecycle() {
         handler.removeCallbacks(flushSeekProgress)
+        backKey.reset()
         resumeAd = phase == "advertisement" && player.playWhenReady
         if (phase == "advertisement") adWatch.sample(player.currentPosition.coerceAtLeast(0) / 1000.0,
             foreground && player.isPlaying, false, SystemClock.elapsedRealtime())

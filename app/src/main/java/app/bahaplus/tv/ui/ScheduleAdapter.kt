@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.text.TextUtils
 import android.view.Gravity
-import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
@@ -12,7 +11,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import app.bahaplus.tv.core.Anime
-import app.bahaplus.tv.core.AppStrings
 import app.bahaplus.tv.core.UpdateSchedule
 import app.bahaplus.tv.data.PosterLoader
 
@@ -22,7 +20,6 @@ class ScheduleAdapter(
     initialItems: List<Anime>,
     private val posters: PosterLoader,
     private val leftTarget: Int,
-    private val traditional: Boolean,
     private val timeFallback: String,
     private var favoriteIds: Set<String> = emptySet(),
     private var isToday: Boolean = false,
@@ -108,7 +105,7 @@ class ScheduleAdapter(
         }
         val favoriteBadge = TvStyle.badge(
             context,
-            AppStrings.tr(traditional, "已追番", "已追番"),
+            "已追番",
             TvStyle.focus,
             TvStyle.badgeFill
         ).apply {
@@ -122,13 +119,7 @@ class ScheduleAdapter(
         root.addView(statusBadge)
         root.addView(favoriteBadge)
         val holder = Holder(root, time, image, title, subtitle, statusBadge, favoriteBadge)
-        root.nextFocusLeftId = leftTarget
-        root.setOnKeyListener { _, keyCode, event ->
-            if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT && event.action == KeyEvent.ACTION_DOWN) {
-                onLeft()
-                true
-            } else false
-        }
+        TvStyle.bindLeftEdge(root, leftTarget, onLeft)
         root.setOnFocusChangeListener { _, focused ->
             val index = holder.bindingAdapterPosition
             if (focused && index in items.indices) onFocus(index, items[index])
@@ -149,8 +140,7 @@ class ScheduleAdapter(
         val broadcastMinutes = if (isToday) UpdateSchedule.parseMinutes(anime.updateTime) else null
         if (broadcastMinutes != null) {
             val aired = broadcastMinutes <= nowTaipeiMinutes
-            holder.statusBadge.text = if (aired) AppStrings.tr(traditional, "已更新", "已更新")
-                else AppStrings.tr(traditional, "待更新", "待更新")
+            holder.statusBadge.text = if (aired) "已更新" else "待更新"
             holder.statusBadge.setTextColor(if (aired) TvStyle.muted else TvStyle.warning)
             holder.statusBadge.visibility = View.VISIBLE
         } else {
@@ -162,7 +152,7 @@ class ScheduleAdapter(
             time,
             anime.title,
             anime.episodeLabel.takeIf(String::isNotEmpty),
-            if (favorited) AppStrings.tr(traditional, "已追番", "已追番") else null
+            if (favorited) "已追番" else null
         ).joinToString(" ")
         posters.load(holder.image, anime.cover)
     }

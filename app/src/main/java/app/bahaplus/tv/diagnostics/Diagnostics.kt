@@ -87,6 +87,20 @@ object Diagnostics {
         accepted.exceptionOrNull()?.let { error -> main.post { callback(Result.failure(error)) } }
     }
 
+    /** Shared sanitized runtime facts for both settings compatibility view and diagnostic headers. */
+    fun systemSummary(context: Context, preferences: Preferences, includeDevice: Boolean = false): String {
+        val webView = runCatching { WebViewCompat.getCurrentWebViewPackage(context)?.versionName }.getOrNull() ?: "Unavailable"
+        val memory = Debug.MemoryInfo().also { Debug.getMemoryInfo(it) }
+        return buildString {
+            append("Android ${Build.VERSION.RELEASE} / API ${Build.VERSION.SDK_INT}\n")
+            if (includeDevice) append("Device ${Build.MANUFACTURER} ${Build.MODEL}\n")
+            append("ABI ${Build.SUPPORTED_ABIS.joinToString()}\n")
+            append("WebView $webView\n")
+            append("App process PSS ${memory.totalPss / 1024} MiB\n")
+            append("Low resources ${preferences.lowResources}")
+        }
+    }
+
     /** Only system/app configuration. No account identifiers, searches, titles or URLs. */
     fun environment(context: Context, preferences: Preferences): String {
         @Suppress("DEPRECATION")
@@ -94,14 +108,10 @@ object Diagnostics {
         val code = if (Build.VERSION.SDK_INT >= 28) version.longVersionCode else {
             @Suppress("DEPRECATION") version.versionCode.toLong()
         }
-        val webView = runCatching { WebViewCompat.getCurrentWebViewPackage(context)?.versionName }.getOrNull()
-        val memory = Debug.MemoryInfo().also { Debug.getMemoryInfo(it) }
         return DiagnosticPrivacy.environment(
             "Baha Plus TV ${version.versionName} ($code)\n" +
-                "Android ${Build.VERSION.RELEASE} / API ${Build.VERSION.SDK_INT}\n" +
-                "Device ${Build.MANUFACTURER} ${Build.MODEL}\nABI ${Build.SUPPORTED_ABIS.joinToString()}\n" +
-                "WebView ${webView ?: "Unavailable"}\nApp process PSS ${memory.totalPss / 1024} MiB\n" +
-                "Low resources ${preferences.lowResources}\nAuto next ${preferences.autoNext}\n" +
+                systemSummary(context, preferences, includeDevice = true) + "\n" +
+                "Auto next ${preferences.autoNext}\n" +
                 "Preferred quality ${preferences.quality}\n"
         )
     }

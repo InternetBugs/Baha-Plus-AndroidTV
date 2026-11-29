@@ -146,7 +146,7 @@ class DiagnosticsView(
                             (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
                                 .setPrimaryClip(ClipData.newPlainText("Baha Plus TV log", text))
                         },
-                        TvDialog.Action(tr("返回", "返回"), primary = true)
+                        TvDialog.Action("返回", primary = true)
                     ),
                     focusIndex = 1
                 )
@@ -161,8 +161,8 @@ class DiagnosticsView(
             title = tr("清除日志？", "清除日誌？"),
             message = tr("会停止记录，并删除电视上保存的日志和导出文件。", "將停止記錄，並刪除電視上儲存的日誌與匯出檔案。"),
             actions = listOf(
-                TvDialog.Action(tr("取消", "取消")),
-                TvDialog.Action(tr("清除", "清除"), primary = true) {
+                TvDialog.Action("取消"),
+                TvDialog.Action("清除", primary = true) {
                     busy = true
                     enableActions()
                     Diagnostics.clear { if (!disposed) refresh() }

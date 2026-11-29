@@ -2,6 +2,7 @@ package app.bahaplus.tv.experiment
 
 import app.bahaplus.tv.core.Danmaku
 import app.bahaplus.tv.core.OfficialSite
+import app.bahaplus.tv.core.readBytesLimited
 import app.bahaplus.tv.data.NativeDanmakuParser
 import app.bahaplus.tv.data.OfficialLoginCookies
 import org.json.JSONObject
@@ -26,8 +27,8 @@ class NativeApiClient internal constructor(
     ) : this(initialCookies, isCurrent, openConnection, null, event)
 
     companion object {
-        const val WEB = "https://ani.gamer.com.tw"
-        const val API = "https://api.gamer.com.tw"
+        const val WEB = OfficialSite.ORIGIN
+        const val API = OfficialSite.API
     }
     private val cookies = GuestCookieJar()
     private val rotationEpoch = loginCookies?.rotationEpoch()
@@ -178,7 +179,9 @@ class NativeApiClient internal constructor(
             }
             if (status !in 200..299) throw ApiFailure(stage, status)
             if (request.contentLength > 2_000_000) throw ApiFailure("response-size")
-            val bytes = request.inputStream.use { it.readBytesLimited(2_000_000) }
+            val bytes = request.inputStream.use {
+                it.readBytesLimited(2_000_000, ::checkCurrent) { throw ApiFailure("response-size") }
+            }
             val body = bytes.toString(Charsets.UTF_8)
             if (body.contains("challenge-platform") || body.contains("cf-chl-")) throw ApiFailure("verification-required")
             checkCurrent()
@@ -208,19 +211,6 @@ class NativeApiClient internal constructor(
 
     private fun checkCurrent() {
         if (closed || Thread.currentThread().isInterrupted || !isCurrent()) throw ApiFailure("session-stale")
-    }
-
-    private fun java.io.InputStream.readBytesLimited(limit: Int): ByteArray {
-        val output = java.io.ByteArrayOutputStream()
-        val buffer = ByteArray(8192)
-        while (true) {
-            checkCurrent()
-            val length = read(buffer)
-            if (length < 0) break
-            if (output.size() + length > limit) throw ApiFailure("response-size")
-            output.write(buffer, 0, length)
-        }
-        return output.toByteArray()
     }
 }
 

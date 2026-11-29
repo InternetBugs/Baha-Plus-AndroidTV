@@ -4,9 +4,9 @@ import android.content.Context
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import app.bahaplus.tv.core.OfficialScriptPolicy
+import app.bahaplus.tv.core.readBytesLimited
 import app.bahaplus.tv.diagnostics.Diagnostics
 import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
@@ -39,17 +39,9 @@ internal class OfficialScriptCompatibility(context: Context, private val major: 
                     setOf("application/javascript", "text/javascript", "application/x-javascript"))
                 check(connection.contentEncoding.isNullOrEmpty() || connection.contentEncoding == "identity")
                 connection.inputStream.use { input ->
-                    val output = ByteArrayOutputStream()
-                    val buffer = ByteArray(8192)
-                    val limit = OfficialScriptPolicy.MAX_SOURCE_BYTES + 1
-                    while (output.size() < limit) {
-                        val count = input.read(buffer, 0, minOf(buffer.size, limit - output.size()))
-                        if (count < 0) break
-                        output.write(buffer, 0, count)
-                    }
-                    val bytes = output.toByteArray()
-                    check(bytes.isNotEmpty() && bytes.size <= OfficialScriptPolicy.MAX_SOURCE_BYTES)
-                    bytes
+                    input.readBytesLimited(OfficialScriptPolicy.MAX_SOURCE_BYTES, {
+                        check(!closed && !Thread.currentThread().isInterrupted)
+                    }).also { check(it.isNotEmpty()) }
                 }
             } finally { connection.disconnect() }
             if (closed) return null
